@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Portfolio Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07050f;--panel:#0e0a1c;--line:#ffffff17;--text:#e8e2ff;--muted:#e8e2ff80;--grad:linear-gradient(135deg,#4f8ef7,#a855f7)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px Inter,sans-serif;min-height:100vh}
+h1,h2{font-family:Syne,sans-serif}
+[hidden]{display:none!important}
+input,textarea,select{width:100%;background:#ffffff0a;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+select option{background:var(--panel)}
+:focus-visible{outline:2px solid #a855f7;outline-offset:2px}
+button{background:#ffffff0d;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font:600 13px Inter,sans-serif;cursor:pointer}
+button.main{background:var(--grad);border:0;color:#fff}
+#login{max-width:360px;margin:auto;padding:18vh 20px;display:grid;gap:12px}
+#app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:20px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+aside h1{font-size:18px;margin:0 8px 16px}
+aside button{text-align:left;background:none;border:0;color:var(--muted)}
+aside button.on{background:#a855f726;color:var(--text);box-shadow:inset 3px 0 #a855f7}
+main{padding:0 clamp(14px,3vw,40px) 40px;max-width:900px;width:100%}
+header{position:sticky;top:0;z-index:2;background:var(--bg);padding:18px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header h2{flex:1;font-size:22px}
+#msg{color:var(--muted);width:100%}
+label{display:block;margin-bottom:14px;color:var(--muted);text-transform:capitalize}
+label>input,label>textarea,label>select{display:block;margin-top:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.bar{display:flex;gap:6px;justify-content:flex-end;margin-bottom:10px}
+.bar b{margin-right:auto;align-self:center}
+.thumb{max-height:90px;max-width:100%;border-radius:8px;margin-top:8px;display:block}
+.checks{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+.checks label{margin:0}.checks input{width:auto;margin-right:4px}
+@media(max-width:700px){#app{display:block}aside{position:static;height:auto;flex-direction:row;overflow-x:auto;white-space:nowrap}aside h1{display:none}}
+</style>
+</head>
+<body>
+<form id="login">
+  <h1>Portfolio Admin</h1>
+  <input id="email" type="email" placeholder="Email" required>
+  <input id="pass" type="password" placeholder="Password" required>
+  <button class="main">Log in</button>
+  <p id="err" role="alert"></p>
+</form>
+<div id="app" hidden>
+  <aside id="nav"></aside>
+  <main>
+    <header><h2 id="title"></h2><a href="index.html" target="_blank"><button>View site</button></a><button class="main" id="save">Save changes</button><p id="msg" role="status"></p></header>
+    <div id="editor"></div>
+  </main>
+</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+const firebaseConfig={
+  apiKey:"AIzaSyC1WnNHLkW8phWlF9NjYzEPu4VFQphxBN4",
+  authDomain:"portfoliomain-32483.firebaseapp.com",
+  projectId:"portfoliomain-32483",
+  storageBucket:"portfoliomain-32483.firebasestorage.app",
+  messagingSenderId:"178848180483",
+  appId:"1:178848180483:web:e4a0d12abe9e4307e42136",
+  measurementId:"G-5EY388XN2M"
+};
+const app=initializeApp(firebaseConfig),auth=getAuth(app),ref=doc(getFirestore(app),"site","portfolio");
+const $=id=>document.getElementById(id);
+const sections={brand:"Brand",hero:"Hero",softwareLogos:"Tools",stats:"Stats",videoEditing:"Videos",graphicDesign:"Graphic design",uiuxDesign:"UI/UX",clientRatings:"Ratings",contact:"Contact"};
+const sw=["premiere","capcut","ae","ps","ai","figma"];
+const blank={
+ softwareLogos:{name:"",image:"",color:"#a855f7",floatDist:-12,floatDur:4,floatDelay:0},
+ stats:{num:"",label:""},
+ clientRatings:{name:"",role:"",rating:5,text:"",emoji:"⭐"},
+ videoEditing:{title:"",description:"",video:"",thumbnail:"",tag:"",type:"youtube",software:[]},
+ graphicDesign:{title:"",description:"",category:"Poster",images:[],software:[]},
+ images:{url:"",label:"",size:"1080×1080",desc:""},
+ uiuxDesign:{title:"",description:"",image:"",tags:[],software:[]}
+};
+let data,current="brand",dirty=false;
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const changed=()=>{dirty=true;$("msg").textContent="Unsaved changes"};
+window.onbeforeunload=e=>{if(dirty)e.preventDefault()};
+
+function field(obj,key){
+  const v=obj[key];
+  if(key==="software"){
+    return el("div",{className:"checks"},...sw.map(s=>{
+      const c=el("input",{type:"checkbox",checked:(v||[]).includes(s)});
+      c.onchange=()=>{obj[key]=c.checked?[...(obj[key]||[]),s]:obj[key].filter(x=>x!==s);changed()};
+      return el("label",{},c,s);
+    }));
+  }
+  if(key==="tags"){
+    const i=el("input",{value:(v||[]).join(", ")});
+    i.oninput=()=>{obj[key]=i.value.split(",").map(t=>t.trim()).filter(Boolean);changed()};
+    return el("label",{},"Tags (comma diye)",i);
+  }
+  if(Array.isArray(v))return list(obj,key);
+  let i;
+  if(key==="type")i=el("select",{},...["youtube","reels","long"].map(o=>el("option",{value:o},o)));
+  else if(["description","text","subtitle"].includes(key))i=el("textarea",{rows:3});
+  else i=el("input",{type:typeof v==="number"?"number":"text",step:"any"});
+  i.value=v??"";
+  const wrap=el("label",{},key.replace(/([A-Z])/g," $1"),i);
+  const img=["logo","image","thumbnail","url"].includes(key)?el("img",{className:"thumb",alt:"Preview",src:v||"",hidden:!v}):null;
+  if(img)wrap.append(img);
+  i.oninput=()=>{obj[key]=typeof v==="number"?Number(i.value):i.value;if(img){img.src=i.value;img.hidden=!i.value}changed()};
+  return wrap;
+}
+function list(obj,key){
+  const arr=obj[key],box=el("div");
+  const act=(text,fn)=>el("button",{type:"button",onclick:()=>{fn();changed();draw()}},text);
+  const move=(a,b)=>{if(b>=0&&b<arr.length)[arr[a],arr[b]]=[arr[b],arr[a]]};
+  arr.forEach((item,n)=>box.append(el("div",{className:"card"},
+    el("div",{className:"bar"},el("b",{},item.title||item.name||item.label||`Item ${n+1}`),
+      act("↑",()=>move(n,n-1)),act("↓",()=>move(n,n+1)),
+      act("Delete",()=>{if(confirm("Delete this item?"))arr.splice(n,1)})),
+    ...Object.keys({...blank[key],...item}).map(k=>{item[k]??=structuredClone(blank[key]?.[k]??"");return field(item,k)}))));
+  box.append(act("+ Add item",()=>arr.push(structuredClone(blank[key]))));
+  return box;
+}
+function draw(){
+  $("title").textContent=sections[current];
+  [...$("nav").querySelectorAll("[data-k]")].forEach(b=>b.classList.toggle("on",b.dataset.k===current));
+  let body;
+  if(current==="brand")body=[field(data,"brandName"),field(data,"logo")];
+  else if(Array.isArray(data[current]))body=[list(data,current)];
+  else body=Object.keys(data[current]).map(k=>field(data[current],k));
+  $("editor").replaceChildren(...body);
+}
+async function fromSite(){
+  const html=await (await fetch("index.html")).text();
+  const code=html.split("const portfolioData =")[1].split("<\/script>")[0].trim().replace(/;$/,"");
+  return Function("return "+code)();
+}
+$("nav").append(el("h1",{},"Portfolio Admin"),
+  ...Object.entries(sections).map(([k,t])=>{const b=el("button",{onclick:()=>{current=k;draw()}},t);b.dataset.k=k;return b}),
+  el("button",{onclick:()=>signOut(auth)},"Log out"));
+$("login").onsubmit=async e=>{e.preventDefault();$("err").textContent="";
+  try{await signInWithEmailAndPassword(auth,$("email").value,$("pass").value)}
+  catch(x){$("err").textContent="Login hoyni: "+x.code}};
+onAuthStateChanged(auth,async user=>{
+  $("login").hidden=!!user;$("app").hidden=!user;
+  if(!user)return;
+  try{
+    const snap=await getDoc(ref);
+    data=snap.exists()?snap.data():await fromSite();
+    for(const k in sections)if(k!=="brand")data[k]??=blank[k]?[]:{};
+    $("msg").textContent=snap.exists()?"":"Website er data load hoyeche. Ekbar Save changes chapun.";
+    draw();
+  }catch(x){$("msg").textContent="Data load hoyni: "+x.message}
+});
+$("save").onclick=async()=>{
+  if(!data)return;
+  $("msg").textContent="Saving…";
+  try{await setDoc(ref,data);dirty=false;$("msg").textContent="Changes saved"}
+  catch(x){$("msg").textContent="Save hoyni. Firestore rules ar login email check korun. ("+x.code+")"}
+};
+</script>
+</body>
+</html>
