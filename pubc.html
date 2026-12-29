@@ -1,0 +1,40 @@
+<script>
+(function () {
+  try {
+    const saved = JSON.parse(localStorage.getItem('pf'));
+    if (saved) Object.assign(portfolioData, saved);
+  } catch (e) {}
+  portfolioData.graphicDesign = portfolioData.graphicDesign.filter(d => d.title);
+
+  const base = 'https://www.gstatic.com/firebasejs/12.0.0/firebase-';
+
+  async function start() {
+    const [{ initializeApp }, fs, an] = await Promise.all([
+      import(base + 'app.js'),
+      import(base + 'firestore.js'),
+      import(base + 'analytics.js')
+    ]);
+    const app = initializeApp({
+      apiKey: "AIzaSyC1WnNHLkW8phWlF9NjYzEPu4VFQphxBN4",
+      authDomain: "portfoliomain-32483.firebaseapp.com",
+      projectId: "portfoliomain-32483",
+      storageBucket: "portfoliomain-32483.firebasestorage.app",
+      messagingSenderId: "178848180483",
+      appId: "1:178848180483:web:e4a0d12abe9e4307e42136",
+      measurementId: "G-5EY388XN2M"
+    });
+    an.isSupported().then(ok => { if (ok) an.getAnalytics(app); });
+
+    const snap = await fs.getDoc(fs.doc(fs.getFirestore(app), 'site', 'portfolio'));
+    if (!snap.exists()) return;
+    const fresh = JSON.stringify(snap.data());
+    try {
+      if (fresh !== localStorage.getItem('pf')) {
+        localStorage.setItem('pf', fresh);
+        location.reload();
+      }
+    } catch (e) {}
+  }
+  start().catch(e => console.warn(e));
+})();
+</script>
